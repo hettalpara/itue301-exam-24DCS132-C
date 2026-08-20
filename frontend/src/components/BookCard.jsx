@@ -1,14 +1,14 @@
 function BookCard({ title, author, category, available }) {
   return (
-    <article className="book-card">
+    <div className="book-card">
       <h3>{title}</h3>
-      <p>Author: {author}</p>
-      <p>Category: {category}</p>
-      <p className={available ? 'book-status available' : 'book-status unavailable'}>
-        {available ? 'Available' : 'Not Available'}
-      </p>
-    </article>
-  )
+      <p><strong>Author:</strong> {author}</p>
+      <p><strong>Category:</strong> {category}</p>
+      <span className={available ? "badge available" : "badge not-available"}>
+        {available ? "Available" : "Not Available"}
+      </span>
+    </div>
+  );
 }
 
-export default BookCard
+export default BookCard;
