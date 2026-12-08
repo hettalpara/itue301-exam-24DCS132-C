@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Package,
@@ -8,51 +8,11 @@ import {
   PackagePlus,
   AlertTriangle,
   Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import ParcelCard from '../components/ParcelCard';
-
-const INITIAL_PREVIEW_PARCELS = [
-  {
-    trackingId: 'SP-849201',
-    destinationCity: 'Bengaluru',
-    weightKg: 3.5,
-    serviceType: 'express',
-    status: 'booked',
-    charge: 180,
-  },
-  {
-    trackingId: 'SP-849174',
-    destinationCity: 'Mumbai',
-    weightKg: 6.0,
-    serviceType: 'standard',
-    status: 'in-transit',
-    charge: 170,
-  },
-  {
-    trackingId: 'SP-849112',
-    destinationCity: 'Jaipur',
-    weightKg: 1.8,
-    serviceType: 'express',
-    status: 'out-for-delivery',
-    charge: 129,
-  },
-  {
-    trackingId: 'SP-848990',
-    destinationCity: 'Pune',
-    weightKg: 4.2,
-    serviceType: 'standard',
-    status: 'delivered',
-    charge: 134,
-  },
-  {
-    trackingId: 'SP-848805',
-    destinationCity: 'Surat',
-    weightKg: 2.0,
-    serviceType: 'standard',
-    status: 'cancelled',
-    charge: 90,
-  },
-];
+import { useAuth } from '../context/AuthContext';
+import { cancelParcel, fetchMyParcels } from '../services/api';
 
 const STATUS_FILTERS = [
   { key: 'all', label: 'All Parcels' },
@@ -64,16 +24,44 @@ const STATUS_FILTERS = [
 ];
 
 export default function MyParcelsPage() {
-  const [parcels, setParcels] = useState(INITIAL_PREVIEW_PARCELS);
+  const { token } = useAuth();
+  const [parcels, setParcels] = useState([]);
   const [activeFilter, setActiveFilter] = useState('all');
-  const [uiState, setUiState] = useState('ready'); // ready | loading | error
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [actionError, setActionError] = useState('');
 
-  function handleCancel(trackingId) {
-    setParcels((prev) =>
-      prev.map((parcel) =>
-        parcel.trackingId === trackingId ? { ...parcel, status: 'cancelled' } : parcel
-      )
-    );
+  const loadParcels = useCallback(async () => {
+    if (!token) return;
+    setLoading(true);
+    setError('');
+    try {
+      const data = await fetchMyParcels(token);
+      setParcels(Array.isArray(data?.parcels) ? data.parcels : []);
+    } catch (err) {
+      setError(err.message || 'Unable to load your parcels.');
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    loadParcels();
+  }, [loadParcels]);
+
+  async function handleCancel(parcelId) {
+    setActionError('');
+    try {
+      const data = await cancelParcel(parcelId, token);
+      const updatedParcel = data?.parcel;
+      if (updatedParcel) {
+        setParcels((prev) =>
+          prev.map((parcel) => (parcel._id === updatedParcel._id ? updatedParcel : parcel))
+        );
+      }
+    } catch (err) {
+      setActionError(err.message || 'Failed to cancel parcel.');
+    }
   }
 
   const filteredParcels =
@@ -152,37 +140,22 @@ export default function MyParcelsPage() {
               key={filter.key}
               type="button"
               className={`filter-pill ${activeFilter === filter.key ? 'active' : ''}`}
-              onClick={() => {
-                setUiState('ready');
-                setActiveFilter(filter.key);
-              }}
+              onClick={() => setActiveFilter(filter.key)}
             >
               {filter.label}
             </button>
           ))}
         </div>
-
-        <div style={{ display: 'flex', gap: '0.45rem' }}>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ padding: '0.4rem 0.75rem', fontSize: '0.8rem' }}
-            onClick={() => setUiState(uiState === 'loading' ? 'ready' : 'loading')}
-          >
-            {uiState === 'loading' ? 'Show Data' : 'Preview Loading'}
-          </button>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            style={{ padding: '0.4rem 0.75rem', fontSize: '0.8rem' }}
-            onClick={() => setUiState(uiState === 'error' ? 'ready' : 'error')}
-          >
-            {uiState === 'error' ? 'Clear Error' : 'Preview Error'}
-          </button>
-        </div>
       </div>
 
-      {uiState === 'loading' && (
+      {actionError && (
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      {loading && (
         <div className="state-box" role="status">
           <div className="state-icon">
             <Loader2 size={24} />
@@ -192,52 +165,58 @@ export default function MyParcelsPage() {
         </div>
       )}
 
-      {uiState === 'error' && (
+      {!loading && error && (
         <div className="state-box" role="alert">
           <div className="state-icon">
             <AlertTriangle size={24} />
           </div>
           <h3>Unable to load shipments</h3>
-          <p className="page-subtitle">
-            Please check your connection and try refreshing your parcel list.
-          </p>
-          <button type="button" className="btn btn-primary" onClick={() => setUiState('ready')}>
+          <p className="page-subtitle">{error}</p>
+          <button type="button" className="btn btn-primary" onClick={loadParcels}>
             Retry
           </button>
         </div>
       )}
 
-      {uiState === 'ready' && filteredParcels.length === 0 && (
+      {!loading && !error && filteredParcels.length === 0 && (
         <div className="state-box">
           <div className="state-icon">
             <Package size={24} />
           </div>
           <h3>No parcels found</h3>
           <p className="page-subtitle">
-            There are no parcels matching the selected status filter.
+            {parcels.length === 0
+              ? 'You have not booked any parcels yet.'
+              : 'There are no parcels matching the selected status filter.'}
           </p>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => setActiveFilter('all')}
-          >
-            Show All Parcels
-          </button>
+          {parcels.length === 0 ? (
+            <Link to="/book" className="btn btn-primary">
+              Book Your First Parcel
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setActiveFilter('all')}
+            >
+              Show All Parcels
+            </button>
+          )}
         </div>
       )}
 
-      {uiState === 'ready' && filteredParcels.length > 0 && (
+      {!loading && !error && filteredParcels.length > 0 && (
         <div className="parcel-grid">
           {filteredParcels.map((parcel) => (
             <ParcelCard
-              key={parcel.trackingId}
+              key={parcel._id}
               trackingId={parcel.trackingId}
               destinationCity={parcel.destinationCity}
               weightKg={parcel.weightKg}
               serviceType={parcel.serviceType}
               status={parcel.status}
               charge={parcel.charge}
-              onCancel={handleCancel}
+              onCancel={() => handleCancel(parcel._id)}
             />
           ))}
         </div>

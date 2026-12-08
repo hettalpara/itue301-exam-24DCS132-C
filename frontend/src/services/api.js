@@ -51,4 +51,29 @@ export function registerUser({ name, email, phone, password }) {
   });
 }
 
+export function fetchHubs() {
+  return apiRequest('/api/v1/hubs');
+}
+
+export function createParcel({ originHubId, destinationCity, weightKg, serviceType }, token) {
+  return apiRequest('/api/v1/parcels', {
+    method: 'POST',
+    body: { originHubId, destinationCity, weightKg, serviceType },
+    token,
+  });
+}
+
+export function fetchMyParcels(token) {
+  return apiRequest('/api/v1/parcels/my', {
+    token,
+  });
+}
+
+export function cancelParcel(parcelId, token) {
+  return apiRequest(`/api/v1/parcels/${parcelId}/cancel`, {
+    method: 'PATCH',
+    token,
+  });
+}
+
 export { API_BASE_URL, apiRequest };

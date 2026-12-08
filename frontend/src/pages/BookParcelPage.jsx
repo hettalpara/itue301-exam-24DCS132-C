@@ -1,22 +1,55 @@
-import { useState } from 'react';
-import { PackagePlus, CheckCircle2, AlertCircle, Zap, Truck } from 'lucide-react';
-
-const ORIGIN_HUBS = [
-  'Ahmedabad Hub',
-  'Vadodara Hub',
-  'Surat Hub',
-  'Rajkot Hub',
-  'Mumbai Hub',
-  'Pune Hub',
-];
+import { useEffect, useState } from 'react';
+import { PackagePlus, CheckCircle2, AlertCircle, Zap, Truck, Loader2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { createParcel, fetchHubs } from '../services/api';
 
 export default function BookParcelPage() {
-  const [originHub, setOriginHub] = useState('Ahmedabad Hub');
+  const { token } = useAuth();
+
+  const [hubs, setHubs] = useState([]);
+  const [hubsLoading, setHubsLoading] = useState(true);
+  const [hubsError, setHubsError] = useState('');
+
+  const [originHubId, setOriginHubId] = useState('');
   const [destinationCity, setDestinationCity] = useState('');
   const [weightKg, setWeightKg] = useState('2.5');
   const [serviceType, setServiceType] = useState('standard');
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadHubs() {
+      setHubsLoading(true);
+      setHubsError('');
+      try {
+        const data = await fetchHubs();
+        if (cancelled) return;
+
+        const hubList = Array.isArray(data?.hubs) ? data.hubs : [];
+        setHubs(hubList);
+
+        const firstOperational = hubList.find((hub) => hub.isOperational);
+        setOriginHubId(firstOperational ? firstOperational._id : '');
+      } catch (err) {
+        if (!cancelled) {
+          setHubsError(err.message || 'Unable to load hubs from the server.');
+        }
+      } finally {
+        if (!cancelled) {
+          setHubsLoading(false);
+        }
+      }
+    }
+
+    loadHubs();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const numericWeight = parseFloat(weightKg);
   const isWeightValid = !Number.isNaN(numericWeight) && numericWeight >= 0.1 && numericWeight <= 30;
@@ -27,13 +60,15 @@ export default function BookParcelPage() {
     ? Math.round((50 + 20 * numericWeight) * multiplier)
     : 0;
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
+    if (isSubmitting) return;
+
     setError('');
     setConfirmation(null);
 
-    if (!originHub) {
-      setError('Please select an origin hub.');
+    if (!originHubId) {
+      setError('Please select an operational origin hub.');
       return;
     }
 
@@ -47,15 +82,25 @@ export default function BookParcelPage() {
       return;
     }
 
-    const previewTrackingId = `SP-${Math.floor(100000 + Math.random() * 900000)}`;
-    setConfirmation({
-      trackingId: previewTrackingId,
-      originHub,
-      destinationCity: destinationCity.trim(),
-      weightKg: numericWeight,
-      serviceType,
-      charge: estimatedCharge,
-    });
+    setIsSubmitting(true);
+    try {
+      const data = await createParcel(
+        {
+          originHubId,
+          destinationCity: destinationCity.trim(),
+          weightKg: numericWeight,
+          serviceType,
+        },
+        token
+      );
+
+      setConfirmation(data?.parcel || null);
+      setDestinationCity('');
+    } catch (err) {
+      setError(err.message || 'Failed to book parcel. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -64,10 +109,17 @@ export default function BookParcelPage() {
         <div>
           <h1 className="page-title">Book a Parcel</h1>
           <p className="page-subtitle">
-            Schedule a pickup from any SwiftParcel hub with instant fare calculation.
+            Schedule a pickup from an operational SwiftParcel hub with instant fare calculation.
           </p>
         </div>
       </div>
+
+      {hubsError && (
+        <div className="alert alert-error" role="alert">
+          <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <span>{hubsError}</span>
+        </div>
+      )}
 
       {error && (
         <div className="alert alert-error" role="alert">
@@ -80,9 +132,10 @@ export default function BookParcelPage() {
         <div className="alert alert-success" role="status">
           <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>Booking Preview Created ({confirmation.trackingId})</strong> —{' '}
-            {confirmation.originHub} to {confirmation.destinationCity} ({confirmation.weightKg} kg,{' '}
-            {confirmation.serviceType}) for <strong>₹{confirmation.charge}</strong>.
+            <strong>Parcel Booked ({confirmation.trackingId})</strong> —{' '}
+            {confirmation.originHubId?.name || 'Origin Hub'} to {confirmation.destinationCity} (
+            {confirmation.weightKg} kg, {confirmation.serviceType}) for{' '}
+            <strong>₹{confirmation.charge}</strong>.
           </div>
         </div>
       )}
@@ -97,12 +150,19 @@ export default function BookParcelPage() {
               <select
                 id="origin-hub"
                 className="form-select"
-                value={originHub}
-                onChange={(e) => setOriginHub(e.target.value)}
+                value={originHubId}
+                onChange={(e) => setOriginHubId(e.target.value)}
+                disabled={hubsLoading || hubs.length === 0 || isSubmitting}
+                required
               >
-                {ORIGIN_HUBS.map((hub) => (
-                  <option key={hub} value={hub}>
-                    {hub}
+                {hubsLoading && <option value="">Loading hubs…</option>}
+                {!hubsLoading && hubs.length === 0 && (
+                  <option value="">No hubs available</option>
+                )}
+                {hubs.map((hub) => (
+                  <option key={hub._id} value={hub._id} disabled={!hub.isOperational}>
+                    {hub.name} ({hub.city})
+                    {!hub.isOperational ? ' — Unavailable' : ''}
                   </option>
                 ))}
               </select>
@@ -119,6 +179,7 @@ export default function BookParcelPage() {
                 placeholder="e.g. Bengaluru"
                 value={destinationCity}
                 onChange={(e) => setDestinationCity(e.target.value)}
+                disabled={isSubmitting}
                 required
               />
             </div>
@@ -137,6 +198,7 @@ export default function BookParcelPage() {
               className="form-input"
               value={weightKg}
               onChange={(e) => setWeightKg(e.target.value)}
+              disabled={isSubmitting}
               required
             />
             <span className="form-hint">Allowed parcel weight: 0.1 kg to 30 kg.</span>
@@ -157,6 +219,7 @@ export default function BookParcelPage() {
                   value="standard"
                   checked={serviceType === 'standard'}
                   onChange={(e) => setServiceType(e.target.value)}
+                  disabled={isSubmitting}
                 />
                 <div>
                   <div className="service-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -176,6 +239,7 @@ export default function BookParcelPage() {
                   value="express"
                   checked={serviceType === 'express'}
                   onChange={(e) => setServiceType(e.target.value)}
+                  disabled={isSubmitting}
                 />
                 <div>
                   <div className="service-name" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -188,9 +252,22 @@ export default function BookParcelPage() {
             </div>
           </div>
 
-          <button type="submit" className="btn btn-primary">
-            <PackagePlus size={18} />
-            Confirm Booking
+          <button
+            type="submit"
+            className="btn btn-primary"
+            disabled={isSubmitting || hubsLoading || !originHubId}
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 size={18} />
+                <span>Booking Parcel…</span>
+              </>
+            ) : (
+              <>
+                <PackagePlus size={18} />
+                <span>Confirm Booking</span>
+              </>
+            )}
           </button>
         </form>
 
@@ -200,7 +277,7 @@ export default function BookParcelPage() {
             {isWeightValid ? `₹${estimatedCharge}` : '—'}
           </div>
           <p className="form-hint">
-            Calculated live from base fee, parcel weight, and service multiplier.
+            Final charge is verified on the server using base fee, weight, and service tier.
           </p>
 
           <div className="fare-breakdown">
