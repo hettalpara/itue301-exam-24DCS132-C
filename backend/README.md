@@ -96,3 +96,20 @@ curl -X PATCH http://localhost:5000/api/v1/parcels/<PARCEL_ID>/status `
 
 This API implements **Richardson Maturity Model Level 2** by modeling distinct resources (`/api/v1/auth`, `/api/v1/hubs`, `/api/v1/parcels`) and using standard HTTP methods (`GET`, `POST`, `PATCH`) with meaningful HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`).
 It does not yet use hypermedia links (HATEOAS / Level 3), keeping client-server contracts clean and predictable.
+
+## Task 5: Caching & Event-Driven Evidence
+
+### `GET /api/v1/hubs` Cache Performance (`node-cache`, TTL 60s)
+
+| Run | `X-Cache: MISS` (ms) | `X-Cache: HIT` (ms) |
+| --- | --- | --- |
+| 1 | 162.3 | 1.6 |
+| 2 | 410.8 | 1.2 |
+| 3 | 63.0 | 0.8 |
+| **Average** | **212.0 ms** | **1.2 ms** |
+
+Serving hubs from in-memory `node-cache` eliminates the MongoDB Atlas round-trip, reducing average response time from `212.0 ms` to `1.2 ms` (~177× faster).
+
+### Scaling Analysis (3 Load-Balanced Instances)
+
+When running 3 backend instances behind a load balancer, in-memory `node-cache` becomes inconsistent because each instance holds its own isolated cache, so `PATCH /api/v1/hubs/:id` on one instance will not invalidate stale data on the other two. Similarly, an in-process `EventEmitter` only notifies listeners in the same Node process and loses queued work if that instance restarts. To keep the API stateless, replace `node-cache` with a shared **Redis** cache and replace `EventEmitter` with a durable message queue/broker such as **BullMQ (Redis)** or **RabbitMQ/Kafka**.

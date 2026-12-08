@@ -8,6 +8,17 @@ const STATUS_STYLE_MAP = {
   cancelled: 'status-cancelled',
 };
 
+function formatBookingDate(value) {
+  if (!value) return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
 export default function ParcelCard({
   trackingId,
   destinationCity,
@@ -15,11 +26,13 @@ export default function ParcelCard({
   serviceType,
   status,
   charge,
+  createdAt,
   onCancel,
 }) {
   const statusClass = STATUS_STYLE_MAP[status] || 'status-cancelled';
   const isExpress = serviceType === 'express';
   const isBooked = status === 'booked';
+  const formattedDate = formatBookingDate(createdAt);
 
   return (
     <article className="parcel-card" aria-label={`Parcel ${trackingId}`}>
@@ -58,9 +71,9 @@ export default function ParcelCard({
           </span>
         </div>
         <div className="detail-item">
-          <span className="detail-label">Status</span>
+          <span className="detail-label">{formattedDate ? 'Booked On' : 'Status'}</span>
           <span className="detail-value" style={{ textTransform: 'capitalize' }}>
-            {status.replace(/-/g, ' ')}
+            {formattedDate || status.replace(/-/g, ' ')}
           </span>
         </div>
       </div>

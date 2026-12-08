@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+backend/.env
+frontend/.env
+.env.local
+.env.*.local
+
+# Build outputs
+dist/
+frontend/dist/
+
+# Logs
+*.log
+npm-debug.log*

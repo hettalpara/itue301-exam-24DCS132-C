@@ -18,35 +18,36 @@ export default function NavBar() {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems = [
-    {
-      label: 'Dashboard',
-      to: '/my-parcels',
-      icon: LayoutDashboard,
-      isActive: location.pathname === '/my-parcels',
-    },
-    {
-      label: 'Book Parcel',
-      to: '/book',
-      icon: PackagePlus,
-      isActive: location.pathname === '/book',
-    },
-    {
-      label: 'My Parcels',
-      to: '/my-parcels?view=list',
-      icon: PackageCheck,
-      isActive: location.pathname === '/my-parcels' && location.search.includes('view=list'),
-    },
-  ];
-
-  if (role === 'agent') {
-    navItems.push({
-      label: 'Agent Panel',
-      to: '/agent',
-      icon: ShieldCheck,
-      isActive: location.pathname === '/agent',
-    });
-  }
+  const navItems =
+    role === 'agent'
+      ? [
+          {
+            label: 'Agent Panel',
+            to: '/agent',
+            icon: ShieldCheck,
+            isActive: location.pathname === '/agent',
+          },
+        ]
+      : [
+          {
+            label: 'Dashboard',
+            to: '/my-parcels',
+            icon: LayoutDashboard,
+            isActive: location.pathname === '/my-parcels',
+          },
+          {
+            label: 'Book Parcel',
+            to: '/book',
+            icon: PackagePlus,
+            isActive: location.pathname === '/book',
+          },
+          {
+            label: 'My Parcels',
+            to: '/my-parcels?view=list',
+            icon: PackageCheck,
+            isActive: location.pathname === '/my-parcels' && location.search.includes('view=list'),
+          },
+        ];
 
   function handleLogout() {
     logout();

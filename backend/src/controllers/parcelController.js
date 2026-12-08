@@ -2,11 +2,15 @@ const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Hub = require('../models/Hub');
 const Parcel = require('../models/Parcel');
+const User = require('../models/User');
+const parcelEvents = require('../events/parcelEvents');
 
 const ALLOWED_TRANSITIONS = {
-  booked: 'in-transit',
-  'in-transit': 'out-for-delivery',
-  'out-for-delivery': 'delivered',
+  booked: ['in-transit', 'cancelled'],
+  'in-transit': ['out-for-delivery'],
+  'out-for-delivery': ['delivered'],
+  delivered: [],
+  cancelled: [],
 };
 
 function generateTrackingId() {
@@ -48,10 +52,30 @@ async function createParcel(req, res, next) {
 
     await parcel.populate('originHubId', 'name city');
 
+    const customer = await User.findById(req.user.id).select('email').lean();
+    parcelEvents.emit('parcel-booked', {
+      trackingId: parcel.trackingId,
+      destinationCity: parcel.destinationCity,
+      customerEmail: customer?.email,
+    });
+
     return res.status(201).json({
       message: 'Parcel booked successfully.',
       parcel,
     });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+async function getAllParcels(req, res, next) {
+  try {
+    const parcels = await Parcel.find()
+      .select('_id trackingId destinationCity weightKg serviceType status charge originHubId createdAt')
+      .sort({ createdAt: -1 })
+      .populate('originHubId', 'name city');
+
+    return res.status(200).json({ parcels });
   } catch (err) {
     return next(err);
   }
@@ -117,8 +141,8 @@ async function updateParcelStatus(req, res, next) {
       return res.status(404).json({ message: 'Parcel not found.' });
     }
 
-    const expectedNext = ALLOWED_TRANSITIONS[parcel.status];
-    if (!expectedNext || expectedNext !== nextStatus) {
+    const allowedNext = ALLOWED_TRANSITIONS[parcel.status] || [];
+    if (!allowedNext.includes(nextStatus)) {
       return res.status(400).json({
         message: `Invalid status transition from "${parcel.status}" to "${nextStatus}".`,
       });
@@ -139,6 +163,7 @@ async function updateParcelStatus(req, res, next) {
 
 module.exports = {
   createParcel,
+  getAllParcels,
   getMyParcels,
   cancelParcel,
   updateParcelStatus,

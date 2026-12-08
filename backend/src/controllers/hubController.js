@@ -1,9 +1,21 @@
 const mongoose = require('mongoose');
+const NodeCache = require('node-cache');
 const Hub = require('../models/Hub');
+
+const HUBS_CACHE_KEY = 'hubs:all';
+const hubCache = new NodeCache({ stdTTL: 60 });
 
 async function listHubs(req, res, next) {
   try {
-    const hubs = await Hub.find().sort({ name: 1 });
+    const cachedHubs = hubCache.get(HUBS_CACHE_KEY);
+    if (cachedHubs) {
+      res.set('X-Cache', 'HIT');
+      return res.status(200).json({ hubs: cachedHubs });
+    }
+
+    const hubs = await Hub.find().sort({ name: 1 }).lean();
+    hubCache.set(HUBS_CACHE_KEY, hubs);
+    res.set('X-Cache', 'MISS');
     return res.status(200).json({ hubs });
   } catch (err) {
     return next(err);
@@ -45,6 +57,8 @@ async function updateHub(req, res, next) {
       return res.status(404).json({ message: 'Hub not found.' });
     }
 
+    hubCache.del(HUBS_CACHE_KEY);
+
     return res.status(200).json({
       message: 'Hub updated successfully.',
       hub,
@@ -57,4 +71,6 @@ async function updateHub(req, res, next) {
 module.exports = {
   listHubs,
   updateHub,
+  hubCache,
+  HUBS_CACHE_KEY,
 };

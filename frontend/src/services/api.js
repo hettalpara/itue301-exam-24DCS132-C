@@ -1,4 +1,10 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '');
+const rawBaseUrl =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.VITE_API_URL
+    ? `${import.meta.env.VITE_API_URL.replace(/\/+$/, '')}/api/v1`
+    : 'http://localhost:5000/api/v1');
+
+const API_BASE_URL = rawBaseUrl.replace(/\/+$/, '');
 
 async function apiRequest(endpoint, { method = 'GET', body, token } = {}) {
   const headers = {
@@ -31,47 +37,71 @@ async function apiRequest(endpoint, { method = 'GET', body, token } = {}) {
       (response.status >= 500
         ? 'Server error occurred. Please try again later.'
         : 'Request failed. Please check your input.');
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = response.status;
+    throw err;
   }
 
   return data;
 }
 
 export function loginUser({ email, password }) {
-  return apiRequest('/api/v1/auth/login', {
+  return apiRequest('/auth/login', {
     method: 'POST',
     body: { email, password },
   });
 }
 
 export function registerUser({ name, email, phone, password }) {
-  return apiRequest('/api/v1/auth/register', {
+  return apiRequest('/auth/register', {
     method: 'POST',
     body: { name, email, phone, password },
   });
 }
 
 export function fetchHubs() {
-  return apiRequest('/api/v1/hubs');
+  return apiRequest('/hubs');
+}
+
+export function updateHubStatus(hubId, isOperational, token) {
+  return apiRequest(`/hubs/${hubId}`, {
+    method: 'PATCH',
+    body: { isOperational },
+    token,
+  });
 }
 
 export function createParcel({ originHubId, destinationCity, weightKg, serviceType }, token) {
-  return apiRequest('/api/v1/parcels', {
+  return apiRequest('/parcels', {
     method: 'POST',
     body: { originHubId, destinationCity, weightKg, serviceType },
     token,
   });
 }
 
+export function fetchAllParcels(token) {
+  return apiRequest('/parcels', {
+    token,
+  });
+}
+
 export function fetchMyParcels(token) {
-  return apiRequest('/api/v1/parcels/my', {
+  return apiRequest('/parcels/my', {
     token,
   });
 }
 
 export function cancelParcel(parcelId, token) {
-  return apiRequest(`/api/v1/parcels/${parcelId}/cancel`, {
+  return apiRequest(`/parcels/${parcelId}/cancel`, {
     method: 'PATCH',
+    token,
+  });
+}
+
+export function updateParcelStatus(parcelId, status, token) {
+  return apiRequest(`/parcels/${parcelId}/status`, {
+    method: 'PATCH',
+    body: { status },
     token,
   });
 }

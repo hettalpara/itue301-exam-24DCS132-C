@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Package,
   Truck,
@@ -24,7 +24,8 @@ const STATUS_FILTERS = [
 ];
 
 export default function MyParcelsPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
   const [parcels, setParcels] = useState([]);
   const [activeFilter, setActiveFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -39,6 +40,11 @@ export default function MyParcelsPage() {
       const data = await fetchMyParcels(token);
       setParcels(Array.isArray(data?.parcels) ? data.parcels : []);
     } catch (err) {
+      if (err.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
       setError(err.message || 'Unable to load your parcels.');
     } finally {
       setLoading(false);
@@ -216,6 +222,7 @@ export default function MyParcelsPage() {
               serviceType={parcel.serviceType}
               status={parcel.status}
               charge={parcel.charge}
+              createdAt={parcel.createdAt}
               onCancel={() => handleCancel(parcel._id)}
             />
           ))}

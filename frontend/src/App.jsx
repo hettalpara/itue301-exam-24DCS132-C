@@ -45,7 +45,7 @@ export default function App() {
           <Route
             path="/book"
             element={
-              <ProtectedRoute allowedRoles={['customer', 'agent']}>
+              <ProtectedRoute allowedRoles={['customer']}>
                 <AppLayout>
                   <BookParcelPage />
                 </AppLayout>
@@ -56,7 +56,7 @@ export default function App() {
           <Route
             path="/my-parcels"
             element={
-              <ProtectedRoute allowedRoles={['customer', 'agent']}>
+              <ProtectedRoute allowedRoles={['customer']}>
                 <AppLayout>
                   <MyParcelsPage />
                 </AppLayout>
